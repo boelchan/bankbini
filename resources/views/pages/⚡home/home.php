@@ -15,6 +15,8 @@ use App\Services\WalletService;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
@@ -55,9 +57,8 @@ class extends Component
 
     /* Form Pengeluaran */
     public ?int $expense_category_id = null;
-    public string|int|float $expense_amount = '';
+    public array $expense_items = [];
     public string $expense_date = '';
-    public string $expense_description = '';
 
     /* Form Pindah Uang ke Kantong Lain */
     public ?int $transfer_destination_wallet_id = null;
@@ -253,47 +254,124 @@ class extends Component
             ->first();
 
         $this->expense_category_id = $defaultExpenseCat?->id;
-        $this->expense_amount = '';
         $this->expense_date = now()->format('Y-m-d');
-        $this->expense_description = '';
+        $this->resetExpenseItems();
         $this->expenseModal = true;
     }
 
     /**
-     * Menyimpan transaksi pengeluaran dari kantong utama.
+     * Menambah satu baris rincian pengeluaran kosong.
+     */
+    public function addExpenseItem(): void
+    {
+        $this->expense_items[] = $this->blankExpenseItem();
+        $this->resetValidation();
+    }
+
+    /**
+     * Menghapus satu baris rincian pengeluaran berdasarkan indeksnya.
+     */
+    public function removeExpenseItem(int $index): void
+    {
+        if (!array_key_exists($index, $this->expense_items) || count($this->expense_items) <= 1) {
+            return;
+        }
+
+        unset($this->expense_items[$index]);
+        $this->expense_items = array_values($this->expense_items);
+        $this->resetValidation();
+    }
+
+    /**
+     * Menyimpan semua rincian pengeluaran dari kantong utama secara atomik.
      */
     public function saveExpense(TransactionService $transactionService): void
     {
-        $this->validate([
-            'expense_category_id' => ['nullable', 'integer', 'exists:transaction_categories,id'],
-            'expense_amount' => ['required', 'numeric', 'gt:0'],
-            'expense_date' => ['required', 'date'],
-            'expense_description' => ['nullable', 'string', 'max:255'],
+        $filledItems = $this->filledExpenseItems();
+        $validated = Validator::make([
+            'expense_category_id' => $this->expense_category_id,
+            'expense_date' => $this->expense_date,
+            'expense_items' => $filledItems,
         ], [
-            'expense_amount.required' => 'Nominal pengeluaran wajib diisi.',
-            'expense_amount.gt' => 'Nominal pengeluaran harus lebih dari Rp0.',
+            'expense_category_id' => ['nullable', 'integer', 'exists:transaction_categories,id'],
+            'expense_date' => ['required', 'date'],
+            'expense_items' => ['required', 'array', 'min:1'],
+            'expense_items.*.amount' => ['required', 'numeric', 'gt:0'],
+            'expense_items.*.description' => ['nullable', 'string', 'max:255'],
+        ], [
             'expense_date.required' => 'Tanggal transaksi wajib diisi.',
-        ]);
+            'expense_items.required' => 'Minimal satu rincian pengeluaran wajib diisi.',
+            'expense_items.min' => 'Minimal satu rincian pengeluaran wajib diisi.',
+            'expense_items.*.amount.required' => 'Nominal pengeluaran wajib diisi.',
+            'expense_items.*.amount.numeric' => 'Nominal pengeluaran harus berupa angka.',
+            'expense_items.*.amount.gt' => 'Nominal pengeluaran harus lebih dari Rp0.',
+            'expense_items.*.description.max' => 'Keterangan pengeluaran maksimal 255 karakter.',
+        ])->validate();
 
         try {
-            $transactionService->createExpenseTransaction([
-                'user_id' => (int) Auth::id(),
-                'wallet_id' => $this->wallet->id,
-                'category_id' => $this->expense_category_id ? (int) $this->expense_category_id : null,
-                'amount' => (float) $this->expense_amount,
-                'description' => $this->expense_description ?: 'Pengeluaran dari ' . $this->wallet->name,
-                'transaction_date' => $this->expense_date,
-                'idempotency_key' => 'exp-' . (string) Str::uuid(),
-            ]);
+            DB::transaction(function () use ($validated, $transactionService): void {
+                foreach ($validated['expense_items'] as $item) {
+                    $transactionService->createExpenseTransaction([
+                        'user_id' => (int) Auth::id(),
+                        'wallet_id' => $this->wallet->id,
+                        'category_id' => $this->expense_category_id ? (int) $this->expense_category_id : null,
+                        'amount' => (float) $item['amount'],
+                        'description' => $item['description'] ?: 'Pengeluaran dari ' . $this->wallet->name,
+                        'transaction_date' => $this->expense_date,
+                        'idempotency_key' => 'exp-' . (string) Str::uuid(),
+                    ]);
+                }
+            });
 
             $this->wallet->refresh();
             $this->expenseModal = false;
-            $this->toast()->success('Berhasil!', 'Pengeluaran berhasil dicatat.');
+            $this->toast()->success('Berhasil!', sprintf('%d pengeluaran berhasil dicatat.', count($validated['expense_items'])));
         } catch (\Throwable $e) {
             throw ValidationException::withMessages([
-                'expense_amount' => $e->getMessage(),
+                'expense_items' => $e->getMessage(),
             ]);
         }
+    }
+
+    /**
+     * Menyiapkan satu baris rincian pengeluaran kosong saat modal dibuka.
+     */
+    private function resetExpenseItems(): void
+    {
+        $this->expense_items = [$this->blankExpenseItem()];
+    }
+
+    /**
+     * Menghasilkan satu baris rincian pengeluaran kosong.
+     *
+     * @return array{amount: string, description: string}
+     */
+    private function blankExpenseItem(): array
+    {
+        return [
+            'amount' => '',
+            'description' => '',
+        ];
+    }
+
+    /**
+     * Menyaring rincian yang benar-benar diisi, dengan indeks aslinya dipertahankan.
+     *
+     * @return array<int|string, array<string, mixed>>
+     */
+    private function filledExpenseItems(): array
+    {
+        return array_filter(
+            $this->expense_items,
+            static function (mixed $item): bool {
+                if (!is_array($item)) {
+                    return false;
+                }
+
+                return trim((string) ($item['amount'] ?? '')) !== ''
+                    || trim((string) ($item['description'] ?? '')) !== '';
+            }
+        );
     }
 
     /**

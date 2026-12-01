@@ -344,23 +344,64 @@
 
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <x-date wire:model="expense_date" />
-                <x-amount-calculator model="expense_amount">
-                    <x-currency
-                        wire:model="expense_amount"
-                        locale="id-ID"
-                        symbol=""
-                        :decimals="0"
-                        :precision="0"
-                        hint="Saldo tersedia: {{ $wallet->formattedBalance() }}"
-                        placeholder="Nominal"
-                    />
-                </x-amount-calculator>
+                <div class="flex min-h-16 flex-col justify-center rounded-xl bg-slate-50 px-3 py-2">
+                    <p class="text-xs font-medium text-slate-500">Saldo tersedia</p>
+                    <p class="text-sm font-semibold text-slate-800 tabular-nums">{{ $wallet->formattedBalance() }}</p>
+                </div>
             </div>
 
-            <x-input
-                wire:model="expense_description"
-                placeholder="Keterangan pengeluaran (contoh: Belanja kebutuhan dapur)"
-            />
+            <div class="space-y-3">
+
+                @foreach ($expense_items as $index => $item)
+                    <div wire:key="home-expense-item-{{ $index }}" class="space-y-1">
+                        <div class="grid grid-cols-2 gap-3 sm:items-start">
+                            <x-amount-calculator model="expense_items.{{ $index }}.amount">
+                                <x-currency
+                                    wire:model="expense_items.{{ $index }}.amount"
+                                    locale="id-ID"
+                                    symbol=""
+                                    :decimals="0"
+                                    :precision="0"
+                                    placeholder="Nominal"
+                                    aria-label="Nominal pengeluaran baris {{ $index + 1 }}"
+                                />
+                            </x-amount-calculator>
+
+                            <div class="flex min-w-0 items-start gap-2">
+                                <x-input
+                                    wire:model="expense_items.{{ $index }}.description"
+                                    placeholder="Keterangan"
+                                    aria-label="Keterangan pengeluaran baris {{ $index + 1 }}"
+                                    class="min-w-0 flex-1"
+                                />
+
+                                @if (count($expense_items) > 1)
+                                    <x-button.circle
+                                        color="rose"
+                                        flat
+                                        sm
+                                        wire:click="removeExpenseItem({{ $index }})"
+                                        title="Hapus baris ini"
+                                        aria-label="Hapus rincian pengeluaran baris {{ $index + 1 }}"
+                                        class="shrink-0"
+                                    >
+                                        <x-ti-trash class="size-4" />
+                                    </x-button.circle>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+                @endforeach
+
+                @error('expense_items')
+                    <p class="text-xs font-medium text-rose-600">{{ $message }}</p>
+                @enderror
+
+                <x-button color="slate" light sm wire:click="addExpenseItem" class="rounded-xl">
+                    <x-ti-plus class="size-4 mr-1" />
+                    Tambah Rincian
+                </x-button>
+            </div>
 
             <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
                 <x-button color="slate" flat wire:click="$set('expenseModal', false)">Batal</x-button>

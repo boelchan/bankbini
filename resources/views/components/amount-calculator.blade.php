@@ -87,7 +87,7 @@
     <div
         x-show="open"
         x-cloak
-        class="absolute right-0 bottom-full z-50 mb-1.5 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-lg shadow-slate-900/10"
+        class="absolute bottom-full left-1/2 z-50 mb-1.5 w-64 -translate-x-1/2 rounded-2xl border border-slate-200 bg-white p-2 shadow-lg shadow-slate-900/10"
     >
         <div class="mb-2 min-h-9 break-all rounded-xl bg-slate-50 px-3 py-2 text-right font-mono text-sm text-slate-800" x-text="display()"></div>
 
