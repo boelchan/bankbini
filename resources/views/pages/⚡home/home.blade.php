@@ -332,30 +332,27 @@
     {{-- Modal Catat Pengeluaran --}}
     <x-modal wire="expenseModal" title="Catat Pengeluaran dari {{ $wallet->name }}" size="lg">
         <form wire:submit="saveExpense" class="space-y-4">
-            <x-radio.group
-                id="home-expense-category"
-                wire:model.live="expense_category_id"
-                card
-                :columns="3"
-                color="rose"
-                :options="$this->expenseCategoryOptions"
-                class="[&>div]:!grid-cols-3 [&>div]:gap-2 sm:[&>div]:gap-3 [&_label]:p-2.5 sm:[&_label]:p-3.5 [&_label]:rounded-xl [&_input]:sr-only"
-            />
-
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <x-date wire:model="expense_date" />
-                <div class="flex min-h-16 flex-col justify-center rounded-xl bg-slate-50 px-3 py-2">
-                    <p class="text-xs font-medium text-slate-500">Saldo tersedia</p>
-                    <p class="text-sm font-semibold text-slate-800 tabular-nums">{{ $wallet->formattedBalance() }}</p>
-                </div>
+            <div class="flex flex-wrap items-end gap-2">
+                <x-date wire:model="expense_date" class="min-w-0 flex-1" />
+                <x-button color="slate" light sm wire:click="setExpenseDateToday" class="rounded-xl">Hari Ini</x-button>
+                <x-button color="slate" light sm wire:click="setExpenseDateYesterday" class="rounded-xl">Kemarin</x-button>
             </div>
 
             <div class="space-y-3">
+                <p class="text-xs font-semibold text-slate-500">Rincian Pengeluaran</p>
 
                 @foreach ($expense_items as $index => $item)
-                    <div wire:key="home-expense-item-{{ $index }}" class="space-y-1">
-                        <div class="grid grid-cols-2 gap-3 sm:items-start">
-                            <x-amount-calculator model="expense_items.{{ $index }}.amount">
+                    <div wire:key="home-expense-item-{{ $index }}" class="space-y-2 border-b border-slate-100 pb-3 last:border-0 last:pb-0">
+                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-start">
+                            <x-select.styled
+                                id="home-expense-type-{{ $index }}"
+                                wire:model="expense_items.{{ $index }}.category_id"
+                                label="Jenis"
+                                placeholder="Pilih jenis"
+                                :options="$this->expenseCategoryOptions"
+                            />
+
+                            <x-amount-calculator model="expense_items.{{ $index }}.amount" label="Nominal">
                                 <x-currency
                                     wire:model="expense_items.{{ $index }}.amount"
                                     locale="id-ID"
@@ -363,15 +360,14 @@
                                     :decimals="0"
                                     :precision="0"
                                     placeholder="Nominal"
-                                    aria-label="Nominal pengeluaran baris {{ $index + 1 }}"
                                 />
                             </x-amount-calculator>
 
                             <div class="flex min-w-0 items-start gap-2">
                                 <x-input
                                     wire:model="expense_items.{{ $index }}.description"
+                                    label="Keterangan"
                                     placeholder="Keterangan"
-                                    aria-label="Keterangan pengeluaran baris {{ $index + 1 }}"
                                     class="min-w-0 flex-1"
                                 />
 
@@ -383,7 +379,7 @@
                                         wire:click="removeExpenseItem({{ $index }})"
                                         title="Hapus baris ini"
                                         aria-label="Hapus rincian pengeluaran baris {{ $index + 1 }}"
-                                        class="shrink-0"
+                                        class="mt-6 shrink-0"
                                     >
                                         <x-ti-trash class="size-4" />
                                     </x-button.circle>

@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -56,7 +57,6 @@ class extends Component
     public string $income_description = '';
 
     /* Form Pengeluaran */
-    public ?int $expense_category_id = null;
     public array $expense_items = [];
     public string $expense_date = '';
 
@@ -247,16 +247,28 @@ class extends Component
      */
     public function openExpenseModal(): void
     {
-        $defaultExpenseCat = TransactionCategory::query()
-            ->where('type', CategoryTypeEnum::EXPENSE->value)
-            ->orderBy('is_default', 'desc')
-            ->orderBy('name')
-            ->first();
-
-        $this->expense_category_id = $defaultExpenseCat?->id;
+        $this->resetValidation();
         $this->expense_date = now()->format('Y-m-d');
         $this->resetExpenseItems();
         $this->expenseModal = true;
+    }
+
+    /**
+     * Menetapkan tanggal pengeluaran ke hari ini.
+     */
+    public function setExpenseDateToday(): void
+    {
+        $this->expense_date = now()->format('Y-m-d');
+        $this->resetValidation();
+    }
+
+    /**
+     * Menetapkan tanggal pengeluaran ke kemarin.
+     */
+    public function setExpenseDateYesterday(): void
+    {
+        $this->expense_date = now()->subDay()->format('Y-m-d');
+        $this->resetValidation();
     }
 
     /**
@@ -289,19 +301,25 @@ class extends Component
     {
         $filledItems = $this->filledExpenseItems();
         $validated = Validator::make([
-            'expense_category_id' => $this->expense_category_id,
             'expense_date' => $this->expense_date,
             'expense_items' => $filledItems,
         ], [
-            'expense_category_id' => ['nullable', 'integer', 'exists:transaction_categories,id'],
             'expense_date' => ['required', 'date'],
             'expense_items' => ['required', 'array', 'min:1'],
+            'expense_items.*.category_id' => [
+                'required',
+                'integer',
+                Rule::exists('transaction_categories', 'id')->where('type', CategoryTypeEnum::EXPENSE->value),
+            ],
             'expense_items.*.amount' => ['required', 'numeric', 'gt:0'],
             'expense_items.*.description' => ['nullable', 'string', 'max:255'],
         ], [
             'expense_date.required' => 'Tanggal transaksi wajib diisi.',
             'expense_items.required' => 'Minimal satu rincian pengeluaran wajib diisi.',
             'expense_items.min' => 'Minimal satu rincian pengeluaran wajib diisi.',
+            'expense_items.*.category_id.required' => 'Jenis pengeluaran wajib dipilih.',
+            'expense_items.*.category_id.integer' => 'Jenis pengeluaran tidak valid.',
+            'expense_items.*.category_id.exists' => 'Jenis pengeluaran tidak valid.',
             'expense_items.*.amount.required' => 'Nominal pengeluaran wajib diisi.',
             'expense_items.*.amount.numeric' => 'Nominal pengeluaran harus berupa angka.',
             'expense_items.*.amount.gt' => 'Nominal pengeluaran harus lebih dari Rp0.',
@@ -314,7 +332,7 @@ class extends Component
                     $transactionService->createExpenseTransaction([
                         'user_id' => (int) Auth::id(),
                         'wallet_id' => $this->wallet->id,
-                        'category_id' => $this->expense_category_id ? (int) $this->expense_category_id : null,
+                        'category_id' => (int) $item['category_id'],
                         'amount' => (float) $item['amount'],
                         'description' => $item['description'] ?: 'Pengeluaran dari ' . $this->wallet->name,
                         'transaction_date' => $this->expense_date,
@@ -342,16 +360,40 @@ class extends Component
     }
 
     /**
-     * Menghasilkan satu baris rincian pengeluaran kosong.
+     * Menghasilkan satu baris rincian pengeluaran kosong dengan jenis bawaan Makanan.
      *
-     * @return array{amount: string, description: string}
+     * @return array{category_id: ?int, amount: string, description: string}
      */
     private function blankExpenseItem(): array
     {
         return [
+            'category_id' => $this->defaultExpenseCategoryId(),
             'amount' => '',
             'description' => '',
         ];
+    }
+
+    /**
+     * Menentukan kategori pengeluaran bawaan, mengutamakan Makanan bila tersedia.
+     */
+    private function defaultExpenseCategoryId(): ?int
+    {
+        $preferredId = TransactionCategory::query()
+            ->where('type', CategoryTypeEnum::EXPENSE->value)
+            ->where('name', 'Makanan')
+            ->value('id');
+
+        if ($preferredId !== null) {
+            return (int) $preferredId;
+        }
+
+        $fallbackId = TransactionCategory::query()
+            ->where('type', CategoryTypeEnum::EXPENSE->value)
+            ->orderBy('is_default', 'desc')
+            ->orderBy('name')
+            ->value('id');
+
+        return $fallbackId !== null ? (int) $fallbackId : null;
     }
 
     /**

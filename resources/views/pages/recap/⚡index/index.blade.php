@@ -352,12 +352,12 @@
                 </div>
 
                 <div class="flex items-center gap-2.5 px-4 py-3">
-                    <span class="flex size-8 shrink-0 items-center justify-center rounded-lg {{ $reconMatch ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700' }}">
+                    <span class="flex size-8 shrink-0 items-center justify-center rounded-lg {{ $reconDiff >= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700' }}">
                         <x-ti-scale class="size-4" />
                     </span>
                     <div class="min-w-0">
                         <p class="text-xs font-medium text-slate-500">Selisih</p>
-                        <p class="text-sm font-bold tabular-nums truncate {{ $reconMatch ? 'text-emerald-700' : 'text-rose-600' }}">
+                        <p class="text-sm font-bold tabular-nums truncate {{ $reconDiff >= 0 ? 'text-emerald-700' : 'text-rose-600' }}">
                             {{ $reconDiffLabel }}
                         </p>
                     </div>

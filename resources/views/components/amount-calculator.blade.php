@@ -1,6 +1,6 @@
 {{-- Kalkulator mini (+ − × ÷) untuk field nominal. Dipakai dengan membungkus field:
      <x-amount-calculator model="expense_amount"><x-currency ... /></x-amount-calculator> --}}
-@props(['model'])
+@props(['model', 'label' => null])
 
 <div
     x-data="{
@@ -68,21 +68,41 @@
     }"
     x-on:click.outside="open = false"
     {{ $attributes->merge(['data-calculator' => $model]) }}
-    class="relative [&_.rounded-md.ring-1>input]:pr-9"
+    @class([
+        'relative',
+        '[&_.rounded-md.ring-1>input]:pr-9' => ! $label,
+    ])
 >
+    @if ($label)
+        <div class="mb-1 flex items-center gap-2">
+            <span class="text-sm font-medium text-gray-600">{{ $label }}</span>
+            <button
+                type="button"
+                x-on:click="toggle()"
+                title="Kalkulator mini"
+                aria-label="Buka kalkulator mini"
+                class="inline-flex size-6 cursor-pointer items-center justify-center rounded-lg text-slate-500 transition-colors hover:text-rose-600"
+            >
+                <x-ti-calculator class="size-4" />
+            </button>
+        </div>
+    @endif
+
     <div x-ref="field" class="min-w-0">
         {{ $slot }}
     </div>
 
-    <button
-        type="button"
-        x-on:click="toggle()"
-        title="Kalkulator mini"
-        aria-label="Buka kalkulator mini"
-        class="absolute right-0.5 top-0.5 z-10 flex size-8 cursor-pointer items-center justify-center rounded-lg text-slate-600 transition-colors hover:text-rose-600"
-    >
-        <x-ti-calculator class="size-5" />
-    </button>
+    @unless ($label)
+        <button
+            type="button"
+            x-on:click="toggle()"
+            title="Kalkulator mini"
+            aria-label="Buka kalkulator mini"
+            class="absolute right-0.5 top-0.5 z-10 flex size-8 cursor-pointer items-center justify-center rounded-lg text-slate-600 transition-colors hover:text-rose-600"
+        >
+            <x-ti-calculator class="size-5" />
+        </button>
+    @endunless
 
     <div
         x-show="open"
