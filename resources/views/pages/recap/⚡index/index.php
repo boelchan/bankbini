@@ -702,7 +702,7 @@ class extends Component
     #[Computed]
     public function categoryTrendChart(): array
     {
-        $year = $this->trendYear !== 0 ? $this->trendYear : now()->year;
+        $year = $this->trendYear !== 0 ? (int) $this->trendYear : (int) now()->year;
 
         $monthKeys = collect(range(1, 12))
             ->map(fn (int $month): string => (string) $month)
@@ -717,30 +717,33 @@ class extends Component
         $rows = Transaction::query()
             ->where('type', $type)
             ->when($this->walletFilter !== null, fn ($q) => $q->where('wallet_id', $this->walletFilter))
-            ->whereBetween('transaction_date', [
-                Carbon::createFromDate($year, 1, 1)->startOfDay(),
-                Carbon::createFromDate($year, 12, 1)->endOfMonth()->endOfDay(),
-            ])
+            ->whereYear('transaction_date', $year)
             ->with('category:id,name')
-            ->selectRaw('MONTH(transaction_date) as mo, category_id, category_name_snapshot, SUM(amount) as total_amount')
-            ->groupBy('mo', 'category_id', 'category_name_snapshot')
+            ->selectRaw('MONTH(transaction_date) as month_number, category_id, MAX(category_name_snapshot) as category_name_snapshot, SUM(amount) as total_amount')
+            ->groupByRaw('MONTH(transaction_date), category_id')
             ->get();
 
         $grouped = [];
 
         foreach ($rows as $row) {
-            $key = $row->category_id !== null
-                ? 'id:' . $row->category_id
-                : 'snapshot:' . ($row->category_name_snapshot ?? 'Lainnya');
+            $monthKey = (string) ((int) $row->month_number);
 
-            $grouped[$key] ??= [
-                'name' => $row->category?->name ?? $row->category_name_snapshot ?? 'Lainnya',
-                'totals' => array_fill_keys($monthKeys, 0.0),
-            ];
+            if (!in_array($monthKey, $monthKeys, true)) {
+                continue;
+            }
 
-            $monthKey = (string) $row->mo;
-            $grouped[$key]['totals'][$monthKey] = ($grouped[$key]['totals'][$monthKey] ?? 0.0)
-                + (float) $row->total_amount;
+            $categoryId = $row->category_id !== null ? (int) $row->category_id : null;
+            $name = $row->category?->name ?? $row->category_name_snapshot ?? 'Lainnya';
+            $key = $categoryId !== null ? 'id:' . $categoryId : 'name:' . $name;
+
+            if (!isset($grouped[$key])) {
+                $grouped[$key] = [
+                    'name' => $name,
+                    'totals' => array_fill_keys($monthKeys, 0.0),
+                ];
+            }
+
+            $grouped[$key]['totals'][$monthKey] += (float) $row->total_amount;
         }
 
         usort($grouped, fn (array $left, array $right): int => array_sum($right['totals']) <=> array_sum($left['totals']));
@@ -749,15 +752,17 @@ class extends Component
         $rest = array_slice($grouped, 5);
 
         if ($rest !== []) {
+            $otherTotals = array_fill_keys($monthKeys, 0.0);
+
+            foreach ($rest as $entry) {
+                foreach ($monthKeys as $monthKey) {
+                    $otherTotals[$monthKey] += $entry['totals'][$monthKey] ?? 0.0;
+                }
+            }
+
             $top[] = [
                 'name' => 'Kategori Lainnya',
-                'totals' => array_map(
-                    fn (string $monthKey): float => array_sum(array_map(
-                        fn (array $entry): float => $entry['totals'][$monthKey] ?? 0.0,
-                        $rest
-                    )),
-                    $monthKeys
-                ),
+                'totals' => $otherTotals,
             ];
         }
 

@@ -254,47 +254,6 @@ class extends Component
     }
 
     /**
-     * Menetapkan tanggal pengeluaran ke hari ini.
-     */
-    public function setExpenseDateToday(): void
-    {
-        $this->expense_date = now()->format('Y-m-d');
-        $this->resetValidation();
-    }
-
-    /**
-     * Menetapkan tanggal pengeluaran ke kemarin.
-     */
-    public function setExpenseDateYesterday(): void
-    {
-        $this->expense_date = now()->subDay()->format('Y-m-d');
-        $this->resetValidation();
-    }
-
-    /**
-     * Menambah satu baris rincian pengeluaran kosong.
-     */
-    public function addExpenseItem(): void
-    {
-        $this->expense_items[] = $this->blankExpenseItem();
-        $this->resetValidation();
-    }
-
-    /**
-     * Menghapus satu baris rincian pengeluaran berdasarkan indeksnya.
-     */
-    public function removeExpenseItem(int $index): void
-    {
-        if (!array_key_exists($index, $this->expense_items) || count($this->expense_items) <= 1) {
-            return;
-        }
-
-        unset($this->expense_items[$index]);
-        $this->expense_items = array_values($this->expense_items);
-        $this->resetValidation();
-    }
-
-    /**
      * Menyimpan semua rincian pengeluaran dari kantong utama secara atomik.
      */
     public function saveExpense(TransactionService $transactionService): void
@@ -352,21 +311,26 @@ class extends Component
     }
 
     /**
-     * Menyiapkan satu baris rincian pengeluaran kosong saat modal dibuka.
+     * Menyiapkan tiga baris rincian pengeluaran kosong saat modal dibuka.
      */
     private function resetExpenseItems(): void
     {
-        $this->expense_items = [$this->blankExpenseItem()];
+        $this->expense_items = [
+            $this->blankExpenseItem(),
+            $this->blankExpenseItem(),
+            $this->blankExpenseItem(),
+        ];
     }
 
     /**
      * Menghasilkan satu baris rincian pengeluaran kosong dengan jenis bawaan Makanan.
      *
-     * @return array{category_id: ?int, amount: string, description: string}
+     * @return array{key: string, category_id: ?int, amount: string, description: string}
      */
     private function blankExpenseItem(): array
     {
         return [
+            'key' => (string) Str::uuid(),
             'category_id' => $this->defaultExpenseCategoryId(),
             'amount' => '',
             'description' => '',
@@ -376,7 +340,7 @@ class extends Component
     /**
      * Menentukan kategori pengeluaran bawaan, mengutamakan Makanan bila tersedia.
      */
-    private function defaultExpenseCategoryId(): ?int
+    public function defaultExpenseCategoryId(): ?int
     {
         $preferredId = TransactionCategory::query()
             ->where('type', CategoryTypeEnum::EXPENSE->value)
@@ -396,8 +360,9 @@ class extends Component
         return $fallbackId !== null ? (int) $fallbackId : null;
     }
 
+
     /**
-     * Menyaring rincian yang benar-benar diisi, dengan indeks aslinya dipertahankan.
+     * Menyaring rincian yang siap disimpan: jenis dan nominal wajib ada.
      *
      * @return array<int|string, array<string, mixed>>
      */
@@ -410,8 +375,13 @@ class extends Component
                     return false;
                 }
 
-                return trim((string) ($item['amount'] ?? '')) !== ''
-                    || trim((string) ($item['description'] ?? '')) !== '';
+                $categoryId = $item['category_id'] ?? null;
+                $amount = trim((string) ($item['amount'] ?? ''));
+
+                return $categoryId !== null
+                    && trim((string) $categoryId) !== ''
+                    && $amount !== ''
+                    && (float) $amount > 0;
             }
         );
     }
@@ -777,3 +747,10 @@ class extends Component
     }
 };
 ?>
+
+
+
+
+
+
+

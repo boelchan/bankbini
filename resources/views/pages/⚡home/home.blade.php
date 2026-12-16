@@ -332,60 +332,73 @@
     {{-- Modal Catat Pengeluaran --}}
     <x-modal wire="expenseModal" title="Catat Pengeluaran dari {{ $wallet->name }}" size="lg">
         <form wire:submit="saveExpense" class="space-y-4">
-            <div class="flex flex-wrap items-end gap-2">
+            <div class="flex items-end gap-2">
                 <x-date wire:model="expense_date" class="min-w-0 flex-1" />
-                <x-button color="slate" light sm wire:click="setExpenseDateToday" class="rounded-xl">Hari Ini</x-button>
-                <x-button color="slate" light sm wire:click="setExpenseDateYesterday" class="rounded-xl">Kemarin</x-button>
+                <x-button
+                    color="slate"
+                    light
+                    sm
+                    type="button"
+                    class="shrink-0 rounded-xl"
+                    x-on:click="const d=new Date(); $wire.expense_date=d.toLocaleDateString('en-CA')"
+                >
+                    Hari Ini
+                </x-button>
+                <x-button
+                    color="slate"
+                    light
+                    sm
+                    type="button"
+                    class="shrink-0 rounded-xl"
+                    x-on:click="const d=new Date(); d.setDate(d.getDate()-1); $wire.expense_date=d.toLocaleDateString('en-CA')"
+                >
+                    Kemarin
+                </x-button>
             </div>
 
             <div class="space-y-3">
-                <p class="text-xs font-semibold text-slate-500">Rincian Pengeluaran</p>
-
                 @foreach ($expense_items as $index => $item)
-                    <div wire:key="home-expense-item-{{ $index }}" class="space-y-2 border-b border-slate-100 pb-3 last:border-0 last:pb-0">
-                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-start">
+                    <div wire:key="home-expense-item-{{ $item['key'] ?? $index }}" class="space-y-2 border-b border-slate-100 pb-3 last:border-b-0 last:pb-0">
+                        <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,8.5rem)_2rem] items-start gap-2">
                             <x-select.styled
                                 id="home-expense-type-{{ $index }}"
                                 wire:model="expense_items.{{ $index }}.category_id"
-                                label="Jenis"
-                                placeholder="Pilih jenis"
+                                placeholder="Jenis"
                                 :options="$this->expenseCategoryOptions"
                             />
 
-                            <x-amount-calculator model="expense_items.{{ $index }}.amount" label="Nominal">
-                                <x-currency
-                                    wire:model="expense_items.{{ $index }}.amount"
-                                    locale="id-ID"
-                                    symbol=""
-                                    :decimals="0"
-                                    :precision="0"
-                                    placeholder="Nominal"
-                                />
-                            </x-amount-calculator>
+                            <x-currency
+                                wire:model="expense_items.{{ $index }}.amount"
+                                locale="id-ID"
+                                symbol=""
+                                :decimals="0"
+                                :precision="0"
+                                placeholder="Nominal"
+                                aria-label="Nominal pengeluaran baris {{ $index + 1 }}"
+                            />
 
-                            <div class="flex min-w-0 items-start gap-2">
-                                <x-input
-                                    wire:model="expense_items.{{ $index }}.description"
-                                    label="Keterangan"
-                                    placeholder="Keterangan"
-                                    class="min-w-0 flex-1"
-                                />
-
-                                @if (count($expense_items) > 1)
+                            <div class="flex justify-end pt-1">
+                                <div x-show="$wire.expense_items.length > 1">
                                     <x-button.circle
                                         color="rose"
                                         flat
                                         sm
-                                        wire:click="removeExpenseItem({{ $index }})"
+                                        type="button"
+                                        x-on:click="if ($wire.expense_items.length > 1) $wire.expense_items.splice({{ $index }}, 1)"
                                         title="Hapus baris ini"
                                         aria-label="Hapus rincian pengeluaran baris {{ $index + 1 }}"
-                                        class="mt-6 shrink-0"
                                     >
                                         <x-ti-trash class="size-4" />
                                     </x-button.circle>
-                                @endif
+                                </div>
                             </div>
                         </div>
+
+                        <x-input
+                            wire:model="expense_items.{{ $index }}.description"
+                            placeholder="Keterangan (opsional)"
+                            aria-label="Keterangan pengeluaran baris {{ $index + 1 }}"
+                        />
                     </div>
                 @endforeach
 
@@ -393,7 +406,14 @@
                     <p class="text-xs font-medium text-rose-600">{{ $message }}</p>
                 @enderror
 
-                <x-button color="slate" light sm wire:click="addExpenseItem" class="rounded-xl">
+                <x-button
+                    color="slate"
+                    light
+                    sm
+                    type="button"
+                    class="rounded-xl"
+                    x-on:click="$wire.expense_items.push({ key: Math.random().toString(36).slice(2), category_id: {{ $this->defaultExpenseCategoryId() ?? 'null' }}, amount: '', description: '' })"
+                >
                     <x-ti-plus class="size-4 mr-1" />
                     Tambah Rincian
                 </x-button>
@@ -491,3 +511,12 @@
         </form>
     </x-modal>
 </div>
+
+
+
+
+
+
+
+
+
