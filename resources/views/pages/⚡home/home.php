@@ -338,6 +338,31 @@ class extends Component
     }
 
     /**
+     * Menambah satu baris rincian pengeluaran baru.
+     */
+    public function addExpenseItem(): void
+    {
+        $this->expense_items[] = $this->blankExpenseItem();
+    }
+
+    /**
+     * Menghapus satu baris rincian pengeluaran berdasarkan indeks.
+     */
+    public function removeExpenseItem(int $index): void
+    {
+        if (!isset($this->expense_items[$index])) {
+            return;
+        }
+
+        unset($this->expense_items[$index]);
+        $this->expense_items = array_values($this->expense_items);
+
+        if (empty($this->expense_items)) {
+            $this->expense_items = [$this->blankExpenseItem()];
+        }
+    }
+
+    /**
      * Menentukan kategori pengeluaran bawaan, mengutamakan Makanan bila tersedia.
      */
     public function defaultExpenseCategoryId(): ?int
@@ -747,6 +772,7 @@ class extends Component
     }
 };
 ?>
+
 
 
 

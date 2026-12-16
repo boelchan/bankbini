@@ -719,8 +719,8 @@ class extends Component
             ->when($this->walletFilter !== null, fn ($q) => $q->where('wallet_id', $this->walletFilter))
             ->whereYear('transaction_date', $year)
             ->with('category:id,name')
-            ->selectRaw('MONTH(transaction_date) as month_number, category_id, MAX(category_name_snapshot) as category_name_snapshot, SUM(amount) as total_amount')
-            ->groupByRaw('MONTH(transaction_date), category_id')
+            ->selectRaw('MONTH(transaction_date) as month_number, category_id, category_name_snapshot, SUM(amount) as total_amount')
+            ->groupByRaw('MONTH(transaction_date), category_id, category_name_snapshot')
             ->get();
 
         $grouped = [];

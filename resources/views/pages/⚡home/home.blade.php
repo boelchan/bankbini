@@ -378,19 +378,19 @@
                             />
 
                             <div class="flex justify-end pt-1">
-                                <div x-show="$wire.expense_items.length > 1">
+                                @if (count($expense_items) > 1)
                                     <x-button.circle
                                         color="rose"
                                         flat
                                         sm
                                         type="button"
-                                        x-on:click="if ($wire.expense_items.length > 1) $wire.expense_items.splice({{ $index }}, 1)"
+                                        wire:click="removeExpenseItem({{ $index }})"
                                         title="Hapus baris ini"
                                         aria-label="Hapus rincian pengeluaran baris {{ $index + 1 }}"
                                     >
                                         <x-ti-trash class="size-4" />
                                     </x-button.circle>
-                                </div>
+                                @endif
                             </div>
                         </div>
 
@@ -412,7 +412,7 @@
                     sm
                     type="button"
                     class="rounded-xl"
-                    x-on:click="$wire.expense_items.push({ key: Math.random().toString(36).slice(2), category_id: {{ $this->defaultExpenseCategoryId() ?? 'null' }}, amount: '', description: '' })"
+                    wire:click="addExpenseItem"
                 >
                     <x-ti-plus class="size-4 mr-1" />
                     Tambah Rincian
