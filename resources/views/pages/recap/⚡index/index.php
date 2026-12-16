@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\CategoryTypeEnum;
 use App\Enums\TransactionTypeEnum;
 use App\Enums\WalletStatusEnum;
 use App\Models\RecapKeyword;
@@ -691,13 +692,13 @@ class extends Component
     }
 
     /**
-     * Data grafik tren bulanan per kategori pada tahun yang dipilih.
+     * Data tren bulanan per kategori pada tahun yang dipilih.
      *
      * Seluruh bulan dalam tahun ditampilkan, mengikuti filter kantong dan pilihan jenis
-     * transaksi (pengeluaran atau pemasukan). Kategori diurutkan dari nilai terbesar;
-     * sisanya digabung menjadi "Kategori Lainnya".
+     * transaksi (pengeluaran atau pemasukan). Semua kategori dari jenis yang dipilih
+     * tetap ditampilkan meskipun nilainya kosong.
      *
-     * @return array{labels: array<int, string>, series: array<int, array{name: string, data: array<int, float>}>, range_label: string, has_data: bool}
+     * @return array{labels: array<int, string>, rows: array<int, array{name: string, values: array<int, float>, total: float, directions: array<int, string|null>}>, range_label: string, has_data: bool}
      */
     #[Computed]
     public function categoryTrendChart(): array
@@ -713,17 +714,27 @@ class extends Component
             ->all();
 
         $type = TransactionTypeEnum::tryFrom($this->trendType) ?? TransactionTypeEnum::EXPENSE;
+        $categoryType = $type === TransactionTypeEnum::INCOME
+            ? CategoryTypeEnum::INCOME
+            : CategoryTypeEnum::EXPENSE;
 
         $rows = Transaction::query()
             ->where('type', $type)
             ->when($this->walletFilter !== null, fn ($q) => $q->where('wallet_id', $this->walletFilter))
             ->whereYear('transaction_date', $year)
             ->with('category:id,name')
-            ->selectRaw('MONTH(transaction_date) as month_number, category_id, category_name_snapshot, SUM(amount) as total_amount')
-            ->groupByRaw('MONTH(transaction_date), category_id, category_name_snapshot')
+            ->selectRaw("MONTH(transaction_date) as month_number, category_id, MAX(category_name_snapshot) as category_name_snapshot, SUM(amount) as total_amount")
+            ->groupByRaw('MONTH(transaction_date), category_id')
             ->get();
 
         $grouped = [];
+
+        foreach (TransactionCategory::query()->where('type', $categoryType)->orderBy('name')->get(['id', 'name']) as $category) {
+            $grouped['id:' . $category->id] = [
+                'name' => $category->name,
+                'totals' => array_fill_keys($monthKeys, 0.0),
+            ];
+        }
 
         foreach ($rows as $row) {
             $monthKey = (string) ((int) $row->month_number);
@@ -746,40 +757,41 @@ class extends Component
             $grouped[$key]['totals'][$monthKey] += (float) $row->total_amount;
         }
 
-        usort($grouped, fn (array $left, array $right): int => array_sum($right['totals']) <=> array_sum($left['totals']));
+        usort($grouped, fn (array $left, array $right): int => strcasecmp($left['name'], $right['name']));
 
-        $top = array_slice($grouped, 0, 5);
-        $rest = array_slice($grouped, 5);
+        $seriesRows = array_map(function (array $entry) use ($monthKeys): array {
+            $values = array_map(
+                fn (string $monthKey): float => round($entry['totals'][$monthKey] ?? 0.0, 2),
+                $monthKeys
+            );
 
-        if ($rest !== []) {
-            $otherTotals = array_fill_keys($monthKeys, 0.0);
-
-            foreach ($rest as $entry) {
-                foreach ($monthKeys as $monthKey) {
-                    $otherTotals[$monthKey] += $entry['totals'][$monthKey] ?? 0.0;
+            $directions = [];
+            $previous = null;
+            foreach ($values as $value) {
+                if ($previous === null || $value === $previous) {
+                    $directions[] = null;
+                } elseif ($value > $previous) {
+                    $directions[] = 'up';
+                } else {
+                    $directions[] = 'down';
                 }
+
+                $previous = $value;
             }
 
-            $top[] = [
-                'name' => 'Kategori Lainnya',
-                'totals' => $otherTotals,
+            return [
+                'name' => $entry['name'],
+                'values' => $values,
+                'total' => round(array_sum($values), 2),
+                'directions' => $directions,
             ];
-        }
+        }, $grouped);
 
         return [
             'labels' => $labels,
-            'series' => array_map(
-                fn (array $entry): array => [
-                    'name' => $entry['name'],
-                    'data' => array_map(
-                        fn (string $monthKey): float => round($entry['totals'][$monthKey] ?? 0.0, 2),
-                        $monthKeys
-                    ),
-                ],
-                $top
-            ),
-            'range_label' => 'Januari – Desember ' . $year,
-            'has_data' => $top !== [],
+            'rows' => $seriesRows,
+            'range_label' => 'Januari - Desember ' . $year,
+            'has_data' => $seriesRows !== [],
         ];
     }
 

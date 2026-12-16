@@ -401,7 +401,7 @@
         @endif
     </x-card>
 
-    {{-- Grafik dan rincian tren bulanan per kategori dalam satu kartu --}}
+    {{-- Rincian tren bulanan per kategori --}}
     @php
         $trend = $this->categoryTrendChart;
         $isTrendExpense = $trendType === 'expense';
@@ -449,62 +449,50 @@
                         </div>
                     </div>
                 </div>
-
-                @if ($trend['has_data'])
-                    <div wire:key="trend-chart-{{ $trendType }}-{{ $trendYear }}-{{ $walletFilter ?? 'all' }}-{{ $monthFilter ?? 'all' }}">
-                        <x-chart
-                            :labels="$trend['labels']"
-                            :series="$trend['series']"
-                            area
-                            markers
-                            curve="smooth"
-                            grid
-                            legend
-                            tooltip
-                            color="{{ $isTrendExpense ? 'rose' : 'emerald' }}"
-                            :formatter="fn (float $value): string => number_format($value, 0, ',', '.')"
-                            height="300"
-                        />
-                    </div>
-                @else
-                    <p class="rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-600">
-                        Belum ada {{ $trendLabel }} pada tahun {{ $trendYear }}. Grafik dan rincian akan muncul otomatis setelah ada transaksi.
-                    </p>
-                @endif
             </div>
         </x-slot:header>
 
-        @if ($trend['has_data'])
-            <x-table.thead class="bg-slate-100 text-right">
-                <x-table.th label="Kategori" width="5%" />
-                @foreach ($trend['labels'] as $monthLabel)
-                    <x-table.th :label="$monthLabel" width="5%" />
-                @endforeach
-                <x-table.th label="Total" width="5%" />
-            </x-table.thead>
+        <x-table.thead class="bg-slate-100 text-right">
+            <x-table.th label="Kategori" width="8%" />
+            @foreach ($trend['labels'] as $monthLabel)
+                <x-table.th :label="$monthLabel" width="6%" />
+            @endforeach
+            <x-table.th label="Total" width="6%" />
+        </x-table.thead>
 
-            <tbody>
-                @foreach ($trend['series'] as $series)
-                    @php
-                        $seriesTotal = array_sum($series['data']);
-                        $valueTone = $isTrendExpense ? 'text-rose-700' : 'text-emerald-700';
-                    @endphp
-                    <tr>
-                        <td class="px-3 py-2.5 align-middle">
-                            <span class="block truncate text-xs font-medium text-slate-800">{{ $series['name'] }}</span>
+        <tbody>
+            @forelse ($trend['rows'] as $row)
+                <tr>
+                    <td class="px-3 py-2.5 align-middle">
+                        <span class="block truncate text-xs font-medium text-slate-800">{{ $row['name'] }}</span>
+                    </td>
+                    @foreach ($row['values'] as $index => $value)
+                        @php
+                            $direction = $row['directions'][$index] ?? null;
+                        @endphp
+                        <td class="px-3 py-2.5 text-right text-xs tabular-nums {{ $value > 0 ? 'text-slate-700' : 'text-slate-400' }}">
+                            <span class="inline-flex items-center justify-end gap-1">
+                                <span>{{ number_format($value, 0, ',', '.') }}</span>
+                                @if ($direction === 'up')
+                                    <x-ti-arrow-up class="size-3.5 text-emerald-600" title="Naik dari bulan sebelumnya" />
+                                @elseif ($direction === 'down')
+                                    <x-ti-arrow-down class="size-3.5 text-rose-600" title="Turun dari bulan sebelumnya" />
+                                @endif
+                            </span>
                         </td>
-                        @foreach ($series['data'] as $value)
-                            <td class="px-3 py-2.5 text-right text-xs tabular-nums {{ $value > 0 ? $valueTone : 'text-slate-400' }}">
-                                {{ number_format($value, 0, ',', '.') }}
-                            </td>
-                        @endforeach
-                        <td class="px-3 py-2.5 text-right text-xs font-semibold tabular-nums {{ $valueTone }}">
-                            {{ number_format($seriesTotal, 0, ',', '.') }}
-                        </td>
-                    </tr>
-                @endforeach
-            </tbody>
-        @endif
+                    @endforeach
+                    <td class="px-3 py-2.5 text-right text-xs font-semibold tabular-nums {{ $row['total'] > 0 ? 'text-slate-800' : 'text-slate-400' }}">
+                        {{ number_format($row['total'], 0, ',', '.') }}
+                    </td>
+                </tr>
+            @empty
+                <tr>
+                    <td colspan="14" class="px-4 py-8 text-center text-sm text-slate-500">
+                        Belum ada kategori {{ $trendLabel }} untuk ditampilkan.
+                    </td>
+                </tr>
+            @endforelse
+        </tbody>
     </x-table>
 
     {{-- Modal Tambah / Edit Saldo Hitungan Manual --}}
